@@ -14,7 +14,8 @@
 # Environment (all optional):
 #   WASM_HOME         where toolchains go            (default ~/.godot-aw3)
 #   EMSDK_DIR         emsdk checkout                 (default $WASM_HOME/emsdk)
-#   DOTNET_DIR        .NET 10 SDK with wasm-tools    (default $WASM_HOME/dotnet10)
+#   GODOT_WASM_TFM    runtime pack framework         (default net10.0; the game must target it)
+#   DOTNET_DIR        .NET SDK with wasm-tools       (default $WASM_HOME/dotnet10, dotnet11 for net11.0)
 #   ENGINE_DIR        the godot-aw3 checkout         (default: the repo this script lives in)
 #   GODOT_EDITOR_BIN  editor executable override     (default <engine>/bin/godot.<host>.editor.<arch>.mono)
 #   NUGET_PACKAGES    NuGet global-packages folder   (default ~/.nuget/packages)
@@ -40,7 +41,10 @@ WASM_HOME="${WASM_HOME:-$HOME/.godot-aw3}"
 EMSDK_DIR="${EMSDK_DIR:-$WASM_HOME/emsdk}"
 # Godot 4.8's C# assemblies target net10.0, and the Mono runtime linked into the
 # web template has to be the one the game's publish ships its class library for.
-DOTNET_CHANNEL="${DOTNET_CHANNEL:-10.0}"
+# GODOT_WASM_TFM selects it, for the engine build (mono_configure.py) and the .NET
+# SDK; a game that targets a later framework than net10.0 needs that one here.
+export GODOT_WASM_TFM="${GODOT_WASM_TFM:-net10.0}"
+DOTNET_CHANNEL="${DOTNET_CHANNEL:-${GODOT_WASM_TFM#net}}"
 DOTNET_DIR="${DOTNET_DIR:-$WASM_HOME/dotnet${DOTNET_CHANNEL%%.*}}"
 # Godot 4.8 requires Emscripten 6.0.1+ (6.0.12+ for dlink with threads).
 EMSDK_VERSION="${EMSDK_VERSION:-6.0.12}"
@@ -320,6 +324,8 @@ EOF
          PackedSimd intrinsics and dies with a StackOverflow the moment SIMD BCL
          code is reached. -->
     <RunAOTCompilation>true</RunAOTCompilation>
+    <!-- AOT needs a trimmed publish, and .NET 11 does not trim by default here. -->
+    <PublishTrimmed>true</PublishTrimmed>
     <!-- LLVMOnlyInterp keeps an interpreter for methods the AOT compiler could
          not produce (value-type generic instantiations, mostly); LLVMOnly has
          no fallback and aborts on them. Ship LLVMOnly once a coverage pass of

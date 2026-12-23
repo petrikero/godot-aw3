@@ -28,6 +28,8 @@ def configure(env, env_mono):
         this_script_dir = os.path.dirname(os.path.realpath(__file__))
         module_dir = os.path.abspath(os.path.join(this_script_dir, os.pardir))
         get_runtime_pack_project_path = os.path.join(module_dir, "runtime", "GetRuntimePack")
+        # The .NET target framework of the runtime pack; the game's publish must use the same one.
+        wasm_tfm = os.environ.get("GODOT_WASM_TFM") or "net10.0"
 
         mono_runtime_copy_path = os.path.join(get_runtime_pack_project_path, "bin", "mono_runtime")
         try:
@@ -70,6 +72,11 @@ def configure(env, env_mono):
         # The default Mono runtime uses WASM exceptions.
         env.Append(CCFLAGS=["-fwasm-exceptions"])
         env.Append(LINKFLAGS=["-fwasm-exceptions"])
+        # The .NET 11 packs and AOT objects use the standard exception instructions, and browsers reject
+        # a module that mixes them with the legacy ones, which are Emscripten's default.
+        if int(wasm_tfm.removeprefix("net").split(".")[0]) >= 11:
+            env.Append(CCFLAGS=["-sWASM_LEGACY_EXCEPTIONS=0"])
+            env.Append(LINKFLAGS=["-sWASM_LEGACY_EXCEPTIONS=0"])
 
         env_mono.Prepend(CPPPATH=os.path.join(mono_runtime_path, "include", "mono-2.0"))
 
@@ -82,7 +89,11 @@ def configure(env, env_mono):
         add_mono_library(env, "libSystem.Native.a", mono_runtime_path)
         add_mono_library(env, "libSystem.Globalization.Native.a", mono_runtime_path)
         add_mono_library(env, "libSystem.IO.Compression.Native.a", mono_runtime_path)
-        add_mono_library(env, "wasm-bundled-timezones.a", mono_runtime_path)
+        # The .NET 11 packs renamed the time zone data.
+        timezones_library = "libSystem.Native.TimeZoneData.a"
+        if not os.path.isfile(os.path.join(mono_runtime_path, timezones_library)):
+            timezones_library = "wasm-bundled-timezones.a"
+        add_mono_library(env, timezones_library, mono_runtime_path)
         # SIMD must match WasmEnableSIMD in GetRuntimePack.csproj and the game
         # project, and AOT will not compile without it. An interpreter-only build
         # needs the opposite (it cannot expand PackedSimd intrinsics - the managed
@@ -109,10 +120,10 @@ def configure(env, env_mono):
             env_thirdparty.Append(CPPDEFINES=["WASM_SUPPORTS_DLOPEN"])
         env_thirdparty.Prepend(CPPPATH=os.path.join(mono_runtime_path, "include", "wasm"))
         # The folder name is GetRuntimePack.csproj's TargetFramework. It has to be the framework
-        # GodotSharp targets: the game's publish ships that version's class library, and it only
-        # runs on the Mono runtime of the same version, which is the one linked in here.
+        # the game targets: its publish ships that version's class library, and it only runs on
+        # the Mono runtime of the same version, which is the one linked in here.
         get_runtime_pack_project_includes = os.path.join(
-            get_runtime_pack_project_path, "obj", "Release", "net10.0", rid, "wasm", "for-publish"
+            get_runtime_pack_project_path, "obj", "Release", wasm_tfm, rid, "wasm", "for-publish"
         )
 
         # mono_aot_dir is the name this option had before it was merged with mono_wasm_aot_dir.

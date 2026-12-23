@@ -5,7 +5,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Selects the runtime pack. mono_configure.py passes it from the environment. -->
+    <GODOT_WASM_TFM Condition="'$(GODOT_WASM_TFM)' == ''">net10.0</GODOT_WASM_TFM>
+    <TargetFramework>$(GODOT_WASM_TFM)</TargetFramework>
   </PropertyGroup>
 
   <!-- This plus a non-empty $(RuntimeIdentifier) are enough to choose Mono. -->
@@ -30,6 +32,8 @@
          this project is a library. That build is what generates the tables in
          'browser-wasm/wasm/for-publish' (pinvoke-table.h and friends) the engine compiles against. -->
     <IsBrowserWasmProject>true</IsBrowserWasmProject>
+    <!-- The native build is part of a trimmed publish only, and .NET 11 does not trim by default here. -->
+    <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
 
   <!--
